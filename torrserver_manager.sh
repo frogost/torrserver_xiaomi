@@ -16,11 +16,11 @@ detect_disk() {
     echo "$DISK_PATH"
 }
 
-# 1. Скачивание бинарного файла
+# 1. Скачивание бинарного файла Torrserver
 download_binary() {
     local target_dir="$1"
-    echo "Скачивание TorrServer Matrix (ARM64)..."
     
+    echo "Скачивание TorrServer Matrix (ARM64)..."
     curl -sLk -o "$target_dir/torrmatrix" "https://github.com/YouROK/TorrServer/releases/latest/download/TorrServer-linux-arm64"
     
     if [ ! -s "$target_dir/torrmatrix" ]; then
@@ -30,6 +30,33 @@ download_binary() {
     
     chmod +x "$target_dir/torrmatrix"
     echo "Файл успешно сохранен: $target_dir/torrmatrix"
+}
+
+# 1.1 Скачивание ffprobe и создание обертки avprobe
+download_probes() {
+    local target_dir="$1"
+    local config_dir="$target_dir/config"
+    local disk_path="$2"
+    
+    echo "Скачивание ffprobe (ARM64)..."
+    curl -sLk -o "$config_dir/ffprobe" "https://github.com/shaka-project/static-ffmpeg-binaries/releases/latest/download/ffprobe-linux-arm64"
+    
+    if [ -s "$config_dir/ffprobe" ]; then
+        chmod +x "$config_dir/ffprobe"
+        echo "Файл ffprobe успешно сохранен: $config_dir/ffprobe"
+    else
+        echo "[ПРЕДУПРЕЖДЕНИЕ] Не удалось скачать ffprobe. Проверьте подключение."
+    fi
+
+    if [ ! -f "$config_dir/avprobe" ]; then
+        echo "Создание обертки avprobe..."
+        cat << 'EOF' > "$config_dir/avprobe"
+#!/bin/sh
+exec "$disk_path/torrserver/config/ffprobe" "\$@"
+EOF
+        chmod +x "$config_dir/avprobe"
+        echo "Файл avprobe успешно создан: $config_dir/avprobe"
+    fi
 }
 
 # 2. Автозапуск
@@ -59,6 +86,7 @@ install_server() {
     touch "$DISK_PATH/torrserver/log/torrserver.log"
     
     download_binary "$DISK_PATH/torrserver"
+    download_probes "$DISK_PATH/torrserver" "$DISK_PATH"
     
     echo "Создание файла службы..."
     cat << 'EOF' > "$SERVICE_SCRIPT"
@@ -178,6 +206,7 @@ update_server() {
     sleep 2
     
     download_binary "$DISK_PATH/torrserver"
+    download_probes "$DISK_PATH/torrserver" "$DISK_PATH"
     
     echo "Перезапуск службы..."
     if [ -f /etc/init.d/torrserver ]; then
