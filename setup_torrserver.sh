@@ -36,7 +36,6 @@ download_binary() {
 download_probes() {
     local target_dir="$1"
     local config_dir="$target_dir/config"
-    local disk_path="$2"
     
     echo "Скачивание ffprobe (ARM64)..."
     curl -sLk -o "$config_dir/ffprobe" "https://github.com/shaka-project/static-ffmpeg-binaries/releases/latest/download/ffprobe-linux-arm64"
@@ -50,9 +49,11 @@ download_probes() {
 
     if [ ! -f "$config_dir/avprobe" ]; then
         echo "Создание обертки avprobe..."
+        # Исправлено: Динамическое определение пути внутри самого скрипта обертки
         cat << 'EOF' > "$config_dir/avprobe"
 #!/bin/sh
-exec "$disk_path/torrserver/config/ffprobe" "\$@"
+SCRIPT_DIR="$(dirname "$0")"
+exec "$SCRIPT_DIR/ffprobe" "$@"
 EOF
         chmod +x "$config_dir/avprobe"
         echo "Файл avprobe успешно создан: $config_dir/avprobe"
@@ -86,7 +87,7 @@ install_server() {
     touch "$DISK_PATH/torrserver/log/torrserver.log"
     
     download_binary "$DISK_PATH/torrserver"
-    download_probes "$DISK_PATH/torrserver" "$DISK_PATH"
+    download_probes "$DISK_PATH/torrserver"
     
     echo "Создание файла службы..."
     cat << 'EOF' > "$SERVICE_SCRIPT"
@@ -119,7 +120,10 @@ start() {
 
 stop() {
     echo "Остановка TorrServer Matrix..."
+    # Исправлено: Сначала мягкое завершение, затем жесткое, если процесс завис
     for pid in $(pgrep -f "torrmatrix"); do
+        kill "$pid" 2>/dev/null
+        sleep 1
         kill -9 "$pid" 2>/dev/null
     done
 }
@@ -172,10 +176,13 @@ uninstall_server() {
         done
     fi
     
-    DISK_PATH=$(detect_disk)
+    # Исправлено: Не используем detect_disk, чтобы скрипт не падал, если флешки нет
+    DISK_PATH=$(ls -d /mnt/usb-* 2>/dev/null | head -n 1)
     if [ -n "$DISK_PATH" ] && [ -d "$DISK_PATH/torrserver" ]; then
         echo "Удаление файлов с накопителя ($DISK_PATH/torrserver)..."
         rm -rf "$DISK_PATH/torrserver"
+    else
+        echo "[ИНФО] Накопитель не найден или папка torrserver отсутствует на флешке."
     fi
     
     echo "Удаление системных файлов ($BASE_DIR)..."
@@ -200,13 +207,13 @@ update_server() {
         /etc/init.d/torrserver stop
     else
         for pid in $(pgrep -f "torrmatrix"); do
-            kill -9 "$pid" 2>/dev/null
+            kill "$pid" 2>/dev/null
         done
     fi
     sleep 2
     
     download_binary "$DISK_PATH/torrserver"
-    download_probes "$DISK_PATH/torrserver" "$DISK_PATH"
+    download_probes "$DISK_PATH/torrserver"
     
     echo "Перезапуск службы..."
     if [ -f /etc/init.d/torrserver ]; then
