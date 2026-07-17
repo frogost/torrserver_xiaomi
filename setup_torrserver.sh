@@ -49,7 +49,6 @@ download_probes() {
 
     if [ ! -f "$config_dir/avprobe" ]; then
         echo "Создание обертки avprobe..."
-        # Исправлено: Динамическое определение пути внутри самого скрипта обертки
         cat << 'EOF' > "$config_dir/avprobe"
 #!/bin/sh
 SCRIPT_DIR="$(dirname "$0")"
@@ -120,7 +119,6 @@ start() {
 
 stop() {
     echo "Остановка TorrServer Matrix..."
-    # Исправлено: Сначала мягкое завершение, затем жесткое, если процесс завис
     for pid in $(pgrep -f "torrmatrix"); do
         kill "$pid" 2>/dev/null
         sleep 1
@@ -176,7 +174,6 @@ uninstall_server() {
         done
     fi
     
-    # Исправлено: Не используем detect_disk, чтобы скрипт не падал, если флешки нет
     DISK_PATH=$(ls -d /mnt/usb-* 2>/dev/null | head -n 1)
     if [ -n "$DISK_PATH" ] && [ -d "$DISK_PATH/torrserver" ]; then
         echo "Удаление файлов с накопителя ($DISK_PATH/torrserver)..."
@@ -208,6 +205,8 @@ update_server() {
     else
         for pid in $(pgrep -f "torrmatrix"); do
             kill "$pid" 2>/dev/null
+            sleep 1
+            kill -9 "$pid" 2>/dev/null
         done
     fi
     sleep 2
