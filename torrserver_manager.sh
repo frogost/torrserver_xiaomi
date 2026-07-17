@@ -21,7 +21,6 @@ download_binary() {
     local target_dir="$1"
     echo "Скачивание TorrServer Matrix (ARM64)..."
     
-    # Используем curl с флагами: -s (silent), -L (follow location), -k (insecure), -o (output)
     curl -sLk -o "$target_dir/torrmatrix" "https://github.com/YouROK/TorrServer/releases/latest/download/TorrServer-linux-arm64"
     
     if [ ! -s "$target_dir/torrmatrix" ]; then
@@ -57,53 +56,53 @@ install_server() {
     mkdir -p "$DISK_PATH/torrserver/config"
     mkdir -p "$DISK_PATH/torrserver/log"
     mkdir -p "$DISK_PATH/torrserver/torrents"
-    touch "$BASE_PATH/log/torrserver.log"
+    touch "$DISK_PATH/torrserver/log/torrserver.log"
     
     download_binary "$DISK_PATH/torrserver"
     
     echo "Создание файла службы..."
-    cat << EOF > "$SERVICE_SCRIPT"
+    cat << 'EOF' > "$SERVICE_SCRIPT"
 #!/bin/sh /etc/rc.common
 
 START=99
 STOP=10
 
-DISK_PATH=$(ls -d /mnt/usb-* 2>/dev/null | head -n 1)
-BASE_PATH="$DISK_PATH/torrserver"
+start() {
+    DISK_PATH=$(ls -d /mnt/usb-* 2>/dev/null | head -n 1)
+    if [ -z "$DISK_PATH" ]; then
+        echo "Ошибка: Накопитель не найден."
+        return 1
+    fi
+    BASE_PATH="$DISK_PATH/torrserver"
 
-case "\$1" in
-    start)
-        if pgrep -f "torrmatrix" > /dev/null; then
-            echo "TorrServer уже работает."
-        else
-            echo "Запуск TorrServer Matrix..."
-            export PATH=$PATH:$BASE_PATH/config/
-            $BASE_PATH/torrmatrix \
-                --dontkill \
-                --port 8090 \
-                --path $BASE_PATH/config \
-                --logpath $BASE_PATH/log/torrserver.log \
-                --torrentsdir $BASE_PATH/torrents >/dev/null 2>&1
-        fi
-        exit 0
-        ;;
-    stop)
-        echo "Остановка TorrServer Matrix..."
-        pid=\$(pgrep -f "torrmatrix")
-        [ -n "\$pid" ] && kill -SIGKILL \$pid
-        ;;
-    status)
-        if pgrep -f "torrmatrix" > /dev/null; then
-            echo "TorrServer активен."
-        else
-            echo "TorrServer остановлен."
-        fi
-        ;;
-    *)
-        echo "Использование: /etc/init.d/torrserver {start|stop|status}"
-        exit 1
-        ;;
-esac
+    if pgrep -f "torrmatrix" > /dev/null; then
+        echo "TorrServer уже работает."
+    else
+        echo "Запуск TorrServer Matrix..."
+        export PATH=$PATH:$BASE_PATH/config/
+        "$BASE_PATH/torrmatrix" \
+            --dontkill \
+            --port 8090 \
+            --path "$BASE_PATH/config" \
+            --logpath "$BASE_PATH/log/torrserver.log" \
+            --torrentsdir "$BASE_PATH/torrents" >/dev/null 2>&1 &
+    fi
+}
+
+stop() {
+    echo "Остановка TorrServer Matrix..."
+    for pid in $(pgrep -f "torrmatrix"); do
+        kill -9 "$pid" 2>/dev/null
+    done
+}
+
+status() {
+    if pgrep -f "torrmatrix" > /dev/null; then
+        echo "TorrServer активен."
+    else
+        echo "TorrServer остановлен."
+    fi
+}
 EOF
     chmod +x "$SERVICE_SCRIPT"
     
@@ -120,10 +119,13 @@ EOF
     uci set firewall.startup_torrserver.path="$MAIN_SCRIPT"
     uci set firewall.startup_torrserver.enabled='1'
     uci commit firewall
+    
+    cp -f "$SERVICE_SCRIPT" /etc/init.d/torrserver
+    chmod +x /etc/init.d/torrserver
 
-    # Инициируем запуск
-    "$MAIN_SCRIPT"
-    sleep 15
+    echo "Запускаем Torrserver Matrix..."
+    /etc/init.d/torrserver start
+    
     LAN_IP=$(uci get network.lan.ipaddr 2>/dev/null || echo "IP_РОУТЕРА")
     echo "=== Установка завершена! ==="
     echo "Служба запущена. Интерфейс: http://$LAN_IP:8090/"
@@ -137,8 +139,9 @@ uninstall_server() {
         /etc/init.d/torrserver stop
         rm -f /etc/init.d/torrserver
     else
-        pid=$(pgrep -f "torrmatrix")
-        [ -n "$pid" ] && kill -SIGKILL $pid
+        for pid in $(pgrep -f "torrmatrix"); do
+            kill -9 "$pid" 2>/dev/null
+        done
     fi
     
     DISK_PATH=$(detect_disk)
@@ -147,7 +150,7 @@ uninstall_server() {
         rm -rf "$DISK_PATH/torrserver"
     fi
     
-    echo "Удаление системных файлов (/data/torrserver)..."
+    echo "Удаление системных файлов ($BASE_DIR)..."
     rm -rf "$BASE_DIR"
     
     if [ -f /etc/config/firewall ]; then
@@ -168,15 +171,20 @@ update_server() {
     if [ -f /etc/init.d/torrserver ]; then
         /etc/init.d/torrserver stop
     else
-        pid=$(pgrep -f "torrmatrix")
-        [ -n "$pid" ] && kill -SIGKILL $pid
+        for pid in $(pgrep -f "torrmatrix"); do
+            kill -9 "$pid" 2>/dev/null
+        done
     fi
     sleep 2
     
     download_binary "$DISK_PATH/torrserver"
     
     echo "Перезапуск службы..."
-    "$MAIN_SCRIPT"
+    if [ -f /etc/init.d/torrserver ]; then
+        /etc/init.d/torrserver start
+    else
+        start_server
+    fi
     echo "=== Обновление завершено! ==="
 }
 
