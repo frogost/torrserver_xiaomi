@@ -5,7 +5,7 @@ BASE_DIR="/data/torrserver"
 MAIN_SCRIPT="$BASE_DIR/startup_torrserver.sh"
 SERVICE_SCRIPT="$BASE_DIR/service-torrserv/torrserver"
 
-# 0. Определение пути к подключенной флешке (оптимизировано)
+# 0. Определение пути к подключенной флешке
 detect_disk() {
     DISK_PATH=$(ls -d /mnt/usb-* 2>/dev/null | head -n 1)
     if [ -z "$DISK_PATH" ]; then
@@ -16,7 +16,7 @@ detect_disk() {
     echo "$DISK_PATH"
 }
 
-# 1. Скачивание бинарного файла через curl (для стока Xiaomi)
+# 1. Скачивание бинарного файла
 download_binary() {
     local target_dir="$1"
     echo "Скачивание TorrServer Matrix (ARM64)..."
@@ -33,47 +33,43 @@ download_binary() {
     echo "Файл успешно сохранен: $target_dir/torrmatrix"
 }
 
-# 2. Действие без аргументов: Автозапуск (Background)
+# 2. Автозапуск
 start_server() {
-    # Запуск процесса в фоне для немедленного возврата управления Firewall
     (
-        # Ожидание инициализации и монтирования USB-накопителей при старте роутера
         sleep 15
-        
-        # Проверяем, смонтировалась ли флешка
         DISK_PATH=$(ls -d /mnt/usb-* 2>/dev/null | head -n 1)
         
         if [ -n "$DISK_PATH" ] && [ -f "$SERVICE_SCRIPT" ]; then
-            # Копируем скрипт службы в системную директорию инициализации
             cp -f "$SERVICE_SCRIPT" /etc/init.d/torrserver
             chmod +x /etc/init.d/torrserver
-            
-            # Запускаем службу
             /etc/init.d/torrserver start
         fi
     ) &
 }
 
-# 3. Действие: install
+# 3. Установка
 install_server() {
     echo "=== Запуск установки TorrServer ==="
     DISK_PATH=$(detect_disk)
     echo "Обнаружен накопитель: $DISK_PATH"
     
-    # Создание директорий
     mkdir -p "$BASE_DIR/service-torrserv"
     mkdir -p "$DISK_PATH/torrserver/config"
+    mkdir -p "$DISK_PATH/torrserver/log"
+    mkdir -p "$DISK_PATH/torrserver/torrents"
+    touch "$BASE_PATH/log/torrserver.log"
     
-    # Скачивание
     download_binary "$DISK_PATH/torrserver"
     
-    # Генерация службы, которая затем будет копироваться в /etc/init.d/
     echo "Создание файла службы..."
     cat << EOF > "$SERVICE_SCRIPT"
-#!/bin/sh
+#!/bin/sh /etc/rc.common
 
-export TSD_PATH="$DISK_PATH/torrserver/config"
-export HOME="$DISK_PATH/torrserver/config"
+START=99
+STOP=10
+
+DISK_PATH=$(ls -d /mnt/usb-* 2>/dev/null | head -n 1)
+BASE_PATH="$DISK_PATH/torrserver"
 
 case "\$1" in
     start)
@@ -81,8 +77,15 @@ case "\$1" in
             echo "TorrServer уже работает."
         else
             echo "Запуск TorrServer Matrix..."
-            "$DISK_PATH/torrserver/torrmatrix" > /tmp/torrserver.log 2>&1 &
+            export PATH=$PATH:$BASE_PATH/config/
+            $BASE_PATH/torrmatrix \
+                --dontkill \
+                --port 8090 \
+                --path $BASE_PATH/config \
+                --logpath $BASE_PATH/log/torrserver.log \
+                --torrentsdir $BASE_PATH/torrents >/dev/null 2>&1 &
         fi
+        exit 0
         ;;
     stop)
         echo "Остановка TorrServer Matrix..."
@@ -104,38 +107,32 @@ esac
 EOF
     chmod +x "$SERVICE_SCRIPT"
     
-    # Копирование самого себя (этого скрипта) в рабочую директорию
     if [ "$(readlink -f "$0" 2>/dev/null || echo "$0")" != "$MAIN_SCRIPT" ]; then
         echo "Копирование установочного скрипта в $MAIN_SCRIPT..."
         cp -f "$0" "$MAIN_SCRIPT"
         chmod +x "$MAIN_SCRIPT"
     fi
     
-    # Интеграция в Firewall
     echo "Настройка триггера автозапуска (Firewall)..."
-    if ! grep -q "startup_torrserver" /etc/config/firewall; then
-        cat << 'EOF' >> /etc/config/firewall
+    uci -q delete firewall.startup_torrserver
+    uci set firewall.startup_torrserver=include
+    uci set firewall.startup_torrserver.type='script'
+    uci set firewall.startup_torrserver.path="$MAIN_SCRIPT"
+    uci set firewall.startup_torrserver.enabled='1'
+    uci commit firewall
 
-config include 'startup_torrserver'
-    option type 'script'
-    option path '/data/torrserver/startup_torrserver.sh'
-    option enabled '1'
-EOF
-    fi
-
-    # Инициируем запуск (без аргументов = фоновая распаковка в init.d)
+    # Инициируем запуск
     "$MAIN_SCRIPT"
-    
+    sleep 15
     LAN_IP=$(uci get network.lan.ipaddr 2>/dev/null || echo "IP_РОУТЕРА")
     echo "=== Установка завершена! ==="
     echo "Служба запущена. Интерфейс: http://$LAN_IP:8090/"
 }
 
-# 4. Действие: uninstall
+# 4. Удаление
 uninstall_server() {
     echo "=== Удаление TorrServer ==="
     
-    # Остановка
     if [ -f /etc/init.d/torrserver ]; then
         /etc/init.d/torrserver stop
         rm -f /etc/init.d/torrserver
@@ -144,28 +141,25 @@ uninstall_server() {
         [ -n "$pid" ] && kill -SIGKILL $pid
     fi
     
-    # Очистка флешки
-    DISK_PATH=$(ls -d /mnt/usb-* 2>/dev/null | head -n 1)
+    DISK_PATH=$(detect_disk)
     if [ -n "$DISK_PATH" ] && [ -d "$DISK_PATH/torrserver" ]; then
         echo "Удаление файлов с накопителя ($DISK_PATH/torrserver)..."
         rm -rf "$DISK_PATH/torrserver"
     fi
     
-    # Очистка системы
     echo "Удаление системных файлов (/data/torrserver)..."
     rm -rf "$BASE_DIR"
     
-    # Очистка Firewall
     if [ -f /etc/config/firewall ]; then
-        echo "Очистка правил Firewall..."
-        sed -i '/config include '\''startup_torrserver'\''/,/option enabled '\''1'\''/d' /etc/config/firewall
-        sed -i '${/^[[:space:]]*$/d}' /etc/config/firewall
+        echo "Очистка триггера автозапуска (Firewall)..."
+        uci -q delete firewall.startup_torrserver
+        uci commit firewall
     fi
     
     echo "=== Удаление успешно завершено! ==="
 }
 
-# 5. Действие: update
+# 5. Обновление
 update_server() {
     echo "=== Обновление TorrServer ==="
     DISK_PATH=$(detect_disk)
