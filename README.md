@@ -24,7 +24,7 @@
 -------------------------------------------------------------------------------
 Для запуска процесса установки выполните команду в консоли роутера (SSH):
 ```bash
-curl -L -k -s https://raw.githubusercontent.com/frogost/torrserver_xiaomi/main/torrserver_manager.sh -o /tmp/torrserver_manager.sh && chmod +x /tmp/torrserver_manager.sh && /tmp/torrserver_manager.sh install
+curl -L -k -s https://raw.githubusercontent.com/frogost/torrserver_xiaomi/main/setup_torrserver.sh -o /tmp/setup_torrserver.sh && chmod +x /tmp/setup_torrserver.sh && /tmp/setup_torrserver.sh install
 ```
 
 -------------------------------------------------------------------------------
