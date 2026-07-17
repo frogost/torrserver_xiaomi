@@ -83,7 +83,7 @@ case "\$1" in
                 --port 8090 \
                 --path $BASE_PATH/config \
                 --logpath $BASE_PATH/log/torrserver.log \
-                --torrentsdir $BASE_PATH/torrents >/dev/null 2>&1 &
+                --torrentsdir $BASE_PATH/torrents >/dev/null 2>&1
         fi
         exit 0
         ;;
