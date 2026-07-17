@@ -36,9 +36,9 @@ curl -L -k -s https://raw.githubusercontent.com/frogost/torrserver_xiaomi/main/t
 * **Обновление бинарного файла:** /data/torrserver/startup_torrserver.sh update (остановит службу, скачает актуальную версию с GitHub и запустит сервер заново)
 * **Полное удаление:** /data/torrserver/startup_torrserver.sh uninstall (очистит флешку от папок сервера, удалит системные скрипты из памяти роутера и аккуратно вычистит блок автозапуска из Firewall)
 
-**Стандартное управление службой (rc.common):**
-* Запустить: /etc/init.d/torrserver start
-* Остановить: /etc/init.d/torrserver stop
+**Стандартное управление службой:**
+* Запустить: service torrserver start
+* Остановить: service torrserver stop
 
 **Логи:** 
 * Основной лог работы сервера находится на флешке: /mnt/usb-XXXX/torrserver/log/torrserver.log
