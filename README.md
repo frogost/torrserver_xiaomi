@@ -32,7 +32,7 @@ curl -L -k -s https://raw.githubusercontent.com/frogost/torrserver_xiaomi/main/s
 -------------------------------------------------------------------------------
 После установки скрипт скопирует себя на роутер. Вам будут доступны следующие команды (запускать из SSH):
 
-* **Установка:** /data/torrserver/startup_torrserver.sh install
+* **Установка:** /data/torrserver/startup_torrserver.sh install (если требуется повторная установка)
 * **Обновление бинарного файла:** /data/torrserver/startup_torrserver.sh update (остановит службу, скачает актуальную версию с GitHub и запустит сервер заново)
 * **Полное удаление:** /data/torrserver/startup_torrserver.sh uninstall (очистит флешку от папок сервера, удалит системные скрипты из памяти роутера и аккуратно вычистит блок автозапуска из Firewall)
 
