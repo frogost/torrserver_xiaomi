@@ -153,7 +153,6 @@ EOF
     cp -f "$SERVICE_SCRIPT" /etc/init.d/torrserver
     chmod +x /etc/init.d/torrserver
 
-    echo "Запускаем TorrServer Matrix..."
     /etc/init.d/torrserver start
     
     LAN_IP=$(uci get network.lan.ipaddr 2>/dev/null || echo "IP_РОУТЕРА")
